@@ -243,15 +243,14 @@ def retract_fact(store, fact_id, *, role, reason, reason_kind=None, version=None
 
 def add_episode(store, kind, body, *, author, session_id=None, source_ref=None, occurred_at=None,
                 secret_values=frozenset()):
-    """Append an episode in parts of at most 1,800 chars. occurred_at None means UNKNOWN. A secret
-    refuses the episode."""
+    """Store handovers whole and split other episode bodies into bounded parts."""
     if author not in store.config.authors:
         raise BrainRefused(f"author must be one of {', '.join(store.config.authors)}")
     if kind not in store.config.episode_kinds:
         raise BrainRefused(f"episode kind must be one of {', '.join(store.config.episode_kinds)}")
     if validate_episode_body(body, secret_values=set(secret_values)):
         raise BrainRefused("refused: the episode body contains a secret or a keyed URL (value not shown)")
-    chunks = [body[i:i + PART] for i in range(0, max(len(body), 1), PART)]
+    chunks = [body] if kind == "handover" else [body[i:i + PART] for i in range(0, max(len(body), 1), PART)]
     out, parent = [], None
     for n, chunk in enumerate(chunks, start=1):
         row = {"kind": kind, "body": chunk, "part_no": n, "author": author, "session_id": session_id,

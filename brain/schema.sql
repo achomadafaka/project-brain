@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS public.brain_episodes (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     kind text NOT NULL CHECK (kind IN ('handoff_line','operator_order','report','command_output',
                                        'commit','doc','transcript_excerpt','handover','note')),
-    body text NOT NULL CHECK (length(body) <= 1800),
+    body text NOT NULL,
     parent_id uuid REFERENCES public.brain_episodes(id),
     part_no int NOT NULL DEFAULT 1 CHECK (part_no >= 1),
     author text NOT NULL CHECK (length(btrim(author)) >= 1),
@@ -55,6 +55,9 @@ CREATE TABLE IF NOT EXISTS public.brain_episodes (
     source_ref text,
     search_vector tsvector GENERATED ALWAYS AS (to_tsvector('english', body)) STORED
 );
+ALTER TABLE public.brain_episodes
+    DROP CONSTRAINT IF EXISTS brain_episodes_body_check,
+    ADD CONSTRAINT brain_episodes_body_check CHECK (kind = 'handover' OR length(body) <= 1800);
 CREATE INDEX IF NOT EXISTS brain_episodes_fts ON public.brain_episodes USING gin (search_vector);
 CREATE INDEX IF NOT EXISTS brain_episodes_recorded ON public.brain_episodes (recorded_at DESC);
 

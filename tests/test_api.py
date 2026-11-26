@@ -356,3 +356,10 @@ def test_handoff_syncs_new_inflight_directory_before_clearing_source(tmp_path, m
     monkeypatch.setattr(os, 'fsync', sync)
     monkeypatch.setattr(builtins, 'open', opening)
     assert api.flush_outbox(s, out, repo=REPO, secret_values=set())['written'] == 1
+
+
+def test_handover_is_stored_whole():
+    s = store()
+    body = 'Handover heading.\n\n' + 'One line of handover context.\n' * 160
+    rows = api.add_episode(s, 'handover', body, author='lead')
+    assert len(rows) == 1 and rows[0]['body'] == body

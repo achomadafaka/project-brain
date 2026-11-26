@@ -298,3 +298,18 @@ def test_long_work_lines_are_cut_but_standing_orders_print_whole():
     for marker in ("task lead lead number 000", "rule lead lead number 000", "episode number 000"):
         line = next(l for l in lines if marker in l)
         assert len(line) <= views.LINE_MAX and line.endswith("…"), (marker, len(line))
+
+
+def test_crew_boot_filters_before_limit_and_lists_latest_handover_per_seat():
+    s = seeded(0)
+    s.config.crew_roles = ('lead',)
+    api.add_episode(s, 'report', 'Crew checkpoint.', author='lead')
+    api.add_episode(s, 'handover', 'Previous seat handover.', author='builder')
+    api.add_episode(s, 'handover', '# Handover title\n\nLatest seat handover. More detail.\nFull body.', author='builder')
+    for i in range(views.RECENT_N + 1):
+        api.add_episode(s, 'report', f'Seat report {i}.', author='builder')
+    out = views.boot(s, 'lead', REPO, now=s.clock)
+    assert 'Crew checkpoint.' in out
+    assert '-- SEAT HANDOVERS --' in out and 'builder: Latest seat handover.' in out
+    assert all(text not in out for text in ('Seat report', 'Previous seat handover', 'More detail', 'Full body'))
+    assert 'Seat report' in views.boot(s, 'builder', REPO, now=s.clock)

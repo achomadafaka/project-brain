@@ -65,6 +65,7 @@ class Config:
         if isinstance(roles, list):
             roles = {r: "" for r in roles}
         self.roles = {str(k).strip().lower(): str(v) for k, v in roles.items() if str(k).strip()}
+        self.crew_roles = tuple(role for role in data.get("crew_roles", ()) if role in self.roles)
         self.sections = [str(s) for s in data["sections"]] or ["general"]
         self.entity_types = tuple(dict.fromkeys([*_REQUIRED_TYPES, *data["entity_types"]]))
         self.main_ref = data["main_ref"]

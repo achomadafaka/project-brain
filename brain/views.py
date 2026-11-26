@@ -214,6 +214,19 @@ def _ep_line(e):
     return f"  {str(e.get('recorded_at') or '')[5:16].replace('T', ' ')}Z {e.get('author')}: {body[:500]}"
 
 
+def _seat_handover_lines(episodes):
+    by_author = {}
+    for episode in episodes:
+        by_author.setdefault(episode["author"], episode)
+    lines = []
+    for episode in list(by_author.values())[:8]:
+        body = str(episode.get("body") or "").lstrip()
+        content = re.sub(r"^(?:#[^\n]*\n\s*)+", "", body) or body
+        summary = re.split(r"(?<=[.!?])\s+|\n", content, maxsplit=1)[0]
+        lines.append(_cut(_ep_line({**episode, "body": summary})))
+    return lines
+
+
 def boot(store, role, repo, *, limit=BOOT_LIMIT, snapshot=None, fetch_limit=500, now=None):
     """A handover in one read. Order: role, git state, the operator's standing orders, open work,
     what happened in the last 48 h, then the traps and rules whose evidence still holds. Facts
@@ -224,6 +237,9 @@ def boot(store, role, repo, *, limit=BOOT_LIMIT, snapshot=None, fetch_limit=500,
     now = now or datetime.now(timezone.utc)
     now_iso = now.isoformat()
     since = (now - timedelta(hours=RECENT_H)).isoformat()
+    crew = store.config.crew_roles
+    crew_boot = role in crew
+    seat_roles = tuple(r for r in store.config.roles if r not in crew and r != "operator")
     try:
         sec_ids = [s["id"] for s in store.sections()]
 
@@ -241,7 +257,11 @@ def boot(store, role, repo, *, limit=BOOT_LIMIT, snapshot=None, fetch_limit=500,
                 "queued": lambda: store.queue_count(sec_ids, role) if sec_ids else 0,
                 "orders": _orders,
                 "mine": _role_facts,
-                "recent": lambda: store.episodes_since(store.config.recent_kinds, since, RECENT_N)}
+                "recent": lambda: store.episodes_since(store.config.recent_kinds, since, RECENT_N, authors=crew)
+                if crew_boot else store.episodes_since(store.config.recent_kinds, since, RECENT_N)}
+        if crew_boot:
+            jobs["seat_handovers"] = lambda: store.episodes_since(("handover",), since, RECENT_N,
+                                                                  authors=seat_roles, roots_only=True)
         with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
             futs = {k: pool.submit(f) for k, f in jobs.items()}
             got = {k: f.result() for k, f in futs.items()}
@@ -286,6 +306,12 @@ def boot(store, role, repo, *, limit=BOOT_LIMIT, snapshot=None, fetch_limit=500,
                       f"{CLI} ask \"<topic>\""),
         "ROLE DOCTRINE": (f"-- ROLE DOCTRINE ({role}) --", [_cut(line(f, now_iso)) for f in doctrine]
                           or [f"  none recorded: attach rules/traps to actor:{role}"], me)}
+    shares = SECTION_SHARES
+    if crew_boot:
+        sections["SEAT HANDOVERS"] = ("-- SEAT HANDOVERS --",
+                                      _seat_handover_lines(got["seat_handovers"]) or ["  none recorded"],
+                                      f'{CLI} ask "<topic>"')
+        shares = (("OPEN WORK", 0.35), ("LAST 48 H", 0.30), ("SEAT HANDOVERS", 0.15), ("ROLE DOCTRINE", 0.20))
     room = _fit_budget(tail, limit) - sum(len(p) + 1 for p in parts)
     reserve = sum(len(h) + 1 + len(ls[0]) + 1 + len(_more(len(ls), lb, hint)) + 1
                   for lb, (h, ls, hint) in sections.items() if lb != "OPERATOR ORDERS")
@@ -294,7 +320,7 @@ def boot(store, role, repo, *, limit=BOOT_LIMIT, snapshot=None, fetch_limit=500,
     parts += [header] + kept
     room -= len(header) + 1 + used
     carry = 0
-    for label, share in SECTION_SHARES:
+    for label, share in shares:
         header, lines, hint = sections[label]
         kept, used = _cap(lines, int(room * share) + carry - len(header) - 1, label, hint)
         parts += [header] + kept

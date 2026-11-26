@@ -81,7 +81,9 @@ project: the stack is started, stopped and migrated wherever it is managed.
 The database needs the tables and functions of `brain/schema.sql`. If its
 episode kinds or entity types differ from the defaults, list them under
 `episode_kinds`, `recent_kinds` (the kinds a boot shows under LAST 48 H) and
-`entity_types`.
+`entity_types`. An optional `crew_roles` list limits LAST 48 H for those roles
+to crew authors and adds a short seat handover summary. Reapply the schema on
+existing databases before writing whole handover episodes longer than 1,800 characters.
 
 ## Roles
 

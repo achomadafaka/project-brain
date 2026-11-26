@@ -283,9 +283,14 @@ class RestStore:
                 self.insert("brain_sections", {"slug": slug, "title": slug})
         return self.sections()
 
-    def episodes_since(self, kinds, since_iso, limit):
-        """Newest-first episodes of the given kinds recorded at/after since_iso (the boot's 48 h)."""
+    def episodes_since(self, kinds, since_iso, limit, *, authors=None, roots_only=False):
+        """Newest-first episodes, filtering before the read limit."""
+        if not kinds or authors == ():
+            return []
+        author_filter = "&author=in." + _q(_pg_in(authors)) if authors is not None else ""
+        root_filter = "&parent_id=is.null" if roots_only else ""
         return self._call("GET", f"brain_episodes?select={EPISODE_COLUMNS}&kind=in."
                                  + _q(_pg_in(kinds))
-                                 + f"&recorded_at=gte.{_q(since_iso)}&order=recorded_at.desc"
+                                 + author_filter + root_filter
+                                 + f"&recorded_at=gte.{_q(since_iso)}&order=recorded_at.desc,id.desc"
                                  f"&limit={int(limit)}") or []

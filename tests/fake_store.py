@@ -117,7 +117,7 @@ class FakeStore:
     def _check_episodes(self, row):
         if row.get("kind") not in self.config.episode_kinds:
             raise BrainRefused("episode kind CHECK")
-        if len(row.get("body") or "") > 1800:
+        if row.get("kind") != "handover" and len(row.get("body") or "") > 1800:
             raise BrainRefused("episode part over 1800 chars")
         if row.get("author") not in self.config.authors:
             raise BrainRefused("episode author CHECK")
@@ -330,9 +330,11 @@ class FakeStore:
                 self.insert("brain_sections", {"slug": slug, "title": slug})
         return self.sections()
 
-    def episodes_since(self, kinds, since_iso, limit):
+    def episodes_since(self, kinds, since_iso, limit, *, authors=None, roots_only=False):
         eps = [e for e in self.rows["brain_episodes"]
                if e["kind"] in kinds
+               and (authors is None or e["author"] in authors)
+               and (not roots_only or e.get("parent_id") is None)
                and (e.get("recorded_at") or "") >= since_iso]
         return [dict(e) for e in sorted(eps, key=lambda e: e.get("recorded_at") or "", reverse=True)][:limit]
 
