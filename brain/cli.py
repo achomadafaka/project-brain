@@ -24,7 +24,7 @@ import signal
 import sys
 from pathlib import Path
 
-from brain import KINDS, VERDICTS, api, views
+from brain import KINDS, VERDICTS, api, views, dossiers
 from brain.config import DEFAULT, DIR, Config, NoBrain, find_root
 from brain.evidence import fetch_once
 from brain.gate import EVIDENCE_TYPES, secret_values_from_env, secret_values_from_mapping
@@ -58,6 +58,19 @@ def build_parser():
     e.add_argument("type")
     e.add_argument("name")
     e.add_argument("--json", action="store_true", help="return the entity and its facts as JSON")
+    d = sub.add_parser("dossier", help="create, relate, or retrieve a living research dossier")
+    ds = d.add_subparsers(dest="dossier_cmd", required=True)
+    dw = ds.add_parser("write", help="append one evidence-backed dossier claim")
+    dw.add_argument("--role", required=True); dw.add_argument("--type", required=True, choices=sorted(dossiers.DOSSIER_TYPES))
+    dw.add_argument("--name", required=True); dw.add_argument("--field", required=True); dw.add_argument("--value", required=True)
+    dw.add_argument("--state", default="observation", choices=sorted(dossiers.CLAIM_STATES)); dw.add_argument("--section", default="general")
+    dw.add_argument("--evidence", action="append", default=[]); dw.add_argument("--authority-ref"); dw.add_argument("--observed-at")
+    dw.add_argument("--question"); dw.add_argument("--matters"); dw.add_argument("--episode", action="append", default=[])
+    dr = ds.add_parser("read", help="retrieve a dossier by identity or relevance query")
+    dr.add_argument("--type", required=True, choices=sorted(dossiers.DOSSIER_TYPES)); dr.add_argument("--name"); dr.add_argument("--query"); dr.add_argument("--limit", type=int, default=15)
+    dl = ds.add_parser("relate", help="add an explicit relationship between dossiers")
+    dl.add_argument("--role", required=True); dl.add_argument("--from-type", required=True, choices=sorted(dossiers.DOSSIER_TYPES)); dl.add_argument("--from-name", required=True)
+    dl.add_argument("--to-type", required=True, choices=sorted(dossiers.DOSSIER_TYPES)); dl.add_argument("--to-name", required=True); dl.add_argument("--rel", required=True); dl.add_argument("--section", default="general")
     w = sub.add_parser("write", help="write one fact through the gate")
     w.add_argument("--role", required=True)
     w.add_argument("--kind", required=True, choices=KINDS)
@@ -225,6 +238,33 @@ def main(argv=None, *, store=None, root=None, fetch=None):
                    | secret_values_from_mapping(os.environ))
         if config.key_file:
             secrets |= secret_values_from_env(Path(config.key_file).expanduser())
+        if ns.cmd == "dossier":
+            if ns.dossier_cmd == "write":
+                evidence = [dict(zip(("type", "ref"), _pair(x, ":"))) for x in ns.evidence]
+                try:
+                    value = json.loads(ns.value)
+                except json.JSONDecodeError:
+                    value = ns.value
+                r = dossiers.claim(store, kind=ns.type, name=ns.name, role=ns.role, field=ns.field,
+                                   value=value, evidence=evidence, state=ns.state, matters=ns.matters,
+                                   authority_ref=ns.authority_ref, observed_at=ns.observed_at,
+                                   question=ns.question, section=ns.section, episode_ids=ns.episode,
+                                   repo=repo)
+                print(json.dumps(r, default=str))
+                return 0
+            if ns.dossier_cmd == "relate":
+                print(json.dumps(dossiers.relate(store, from_kind=ns.from_type, from_name=ns.from_name,
+                    to_kind=ns.to_type, to_name=ns.to_name, rel=ns.rel, role=ns.role, section=ns.section), default=str))
+                return 0
+            if ns.dossier_cmd == "read":
+                if ns.name:
+                    d = dossiers.read(store, kind=ns.type, name=ns.name)
+                    print(json.dumps({"entity": d.entity, "facts": d.facts}, default=str))
+                elif ns.query:
+                    print(json.dumps(dossiers.search(store, ns.query, limit=ns.limit), default=str))
+                else:
+                    raise BrainRefused("dossier read requires --name or --query")
+                return 0
         if ns.cmd == "write":
             fetched = fetch_once(repo) if do_fetch else True
             d = draft_from_args(ns, config)

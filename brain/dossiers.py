@@ -19,7 +19,7 @@ DOSSIER_TYPES = {
     "technology", "narrative",
 }
 CLAIM_KINDS = {"observation", "finding", "measurement", "decision", "settled"}
-CLAIM_STATES = {"observation", "verified", "inference", "speculation", "uncertain", "correction"}
+CLAIM_STATES = {"observation", "verified", "inference", "hypothesis", "speculation", "uncertain", "lesson", "correction"}
 
 
 @dataclass(frozen=True)
